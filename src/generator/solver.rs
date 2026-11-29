@@ -391,6 +391,7 @@ pub(super) fn solve_pair(
     tables: &mut [TableState],
     reflected: [bool; 2],
     reader: &BatchReader,
+    names: &str,
 ) -> EgtbResult<PairTimings> {
     debug_assert!((1..=2).contains(&tables.len()));
     let init_start = Instant::now();
@@ -528,10 +529,7 @@ pub(super) fn solve_pair(
 
     if blocks_total > 0 {
         println!(
-            "{}: scans visited {} of {} blocks ({:.1}%)",
-            tables[0].egt.id(),
-            blocks_scanned,
-            blocks_total,
+            "{names}: scans visited {blocks_scanned} of {blocks_total} blocks ({:.1}%)",
             100.0 * blocks_scanned as f64 / blocks_total as f64,
         );
     }

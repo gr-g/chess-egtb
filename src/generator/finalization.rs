@@ -4,6 +4,7 @@ mod stats;
 
 use std::io::Write;
 use std::sync::atomic::AtomicU16;
+use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
 
@@ -78,7 +79,8 @@ pub(super) fn finalize_table(
     mut values: Vec<AtomicU16>,
     maxima: WinLoss<u16>,
     invalid: InvalidCounts,
-) -> EgtbResult<TableStats> {
+) -> EgtbResult<(TableStats, Duration, Duration)> {
+    let finalize_start = Instant::now();
     if values.len() != egt.index_range() {
         return Err(EgtbError::Internal("completed table has wrong length"));
     }
@@ -98,10 +100,16 @@ pub(super) fn finalize_table(
     let (segments, parts): (Vec<_>, Vec<_>) = batches.into_iter().unzip();
     let mut stats = StatsAccumulator::default();
     stats.merge(parts);
+    let finalize_time = finalize_start.elapsed();
+    println!("{id}: finalized outcomes, statistics and compression.");
+
+    let publish_start = Instant::now();
     let (bytes, sha256) = writer.publish(segments)?;
     let stats = stats.build(egt, maxima, invalid, bytes, sha256);
     write_stats(location, id, &stats)?;
-    Ok(stats)
+    let publish_time = publish_start.elapsed();
+    println!("{id}: published table and statistics.");
+    Ok((stats, finalize_time, publish_time))
 }
 
 #[cfg(test)]

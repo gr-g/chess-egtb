@@ -2,7 +2,7 @@ mod finalization;
 mod solver;
 mod unmoves;
 
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use object_store::{ObjectStoreExt, PutMode, PutOptions, path::Path as ObjectPath};
 
@@ -167,34 +167,36 @@ fn generate_pair(
         .map(|id| TableState::new(TableIndexer::new(id)))
         .collect::<EgtbResult<Vec<_>>>()?;
     let setup_time = setup_start.elapsed();
-    let timings = solve_pair(&mut tables, pair.reflected, &reader)?;
+    let names = pair_ids(pair)
+        .map(TableId::name)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let timings = solve_pair(&mut tables, pair.reflected, &reader, &names)?;
     let init_time = setup_time + timings.init;
 
-    let finalize_start = Instant::now();
+    let mut finalize_time = Duration::ZERO;
+    let mut publish_time = Duration::ZERO;
     let mut stats = Vec::with_capacity(missing.len());
     for (id, table) in pair_ids(pair).zip(tables) {
         if !missing.contains(id) {
             continue;
         }
         let (egt, values, maxima, invalid) = table.into_parts();
-        println!("{id}: finalizing outcomes, statistics and compression...");
-        stats.push(finalization::finalize_table(
-            base, id, &egt, values, maxima, invalid,
-        )?);
+        let (table_stats, finalize, publish) =
+            finalization::finalize_table(base, id, &egt, values, maxima, invalid)?;
+        stats.push(table_stats);
+        finalize_time += finalize;
+        publish_time += publish;
     }
-    let finalize_time = finalize_start.elapsed();
-    let total_time = dependency_time + init_time + timings.propagation + finalize_time;
-    let names = pair_ids(pair)
-        .map(TableId::name)
-        .collect::<Vec<_>>()
-        .join(", ");
+    let total_time =
+        dependency_time + init_time + timings.propagation + finalize_time + publish_time;
     println!(
-        "{}: phase timings: dependencies {:.3}s, init {:.3}s, propagation {:.3}s, finalize/publish {:.3}s, total {:.3}s.",
-        names,
+        "{names}: phase timings: dependencies {:.3}s, init {:.3}s, propagation {:.3}s, finalize {:.3}s, publish {:.3}s, total {:.3}s.",
         dependency_time.as_secs_f64(),
         init_time.as_secs_f64(),
         timings.propagation.as_secs_f64(),
         finalize_time.as_secs_f64(),
+        publish_time.as_secs_f64(),
         total_time.as_secs_f64(),
     );
     for table_stats in &stats {
