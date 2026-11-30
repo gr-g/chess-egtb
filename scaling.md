@@ -131,6 +131,6 @@ range $0.01–$0.02 per GiB-month (as of end-2026). We have these estimates.
 
 | Pieces | Bits / index position | Compressed size | Monthly storage cost |
 |---|---:|---:|---:|
-| 5 (measured) | 0.78 | 3.289 GiB | $0.03–$0.07 |
+| 5 (measured) | 0.75 | 3.078 GiB | $0.03–$0.07 |
 | 6 (estimated) | 0.90 | 0.57 TiB | $5–$12 |
 | 7 (estimated) | 1.00 | 77 TiB | $790–$1,600 |

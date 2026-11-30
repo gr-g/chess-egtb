@@ -398,7 +398,7 @@ pub(super) fn solve_pair(
     for table in tables.iter_mut() {
         let counts = initialize_table(&table.egt, &mut table.values, &table.summary, reader)?;
         println!(
-            "{}: Initialized with {} checkmated positions, {} stalemated positions.",
+            "{}: initialized with {} checkmated positions, {} stalemated positions.",
             table.egt.id(),
             counts.checkmates,
             counts.stalemates
@@ -502,7 +502,7 @@ pub(super) fn solve_pair(
         for table in tables.iter_mut() {
             if table.found.win > 0 {
                 println!(
-                    "{}: Found {} winning positions at depth {}",
+                    "{}: found {} winning positions at depth {}.",
                     table.egt.id(),
                     table.found.win,
                     plies
@@ -511,7 +511,7 @@ pub(super) fn solve_pair(
             }
             if table.found.loss > 0 {
                 println!(
-                    "{}: Found {} losing positions at depth {}",
+                    "{}: found {} losing positions at depth {}.",
                     table.egt.id(),
                     table.found.loss,
                     plies
