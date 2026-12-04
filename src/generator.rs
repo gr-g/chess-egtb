@@ -149,14 +149,17 @@ fn generate_pair(
     pair: &TablePair,
     missing: &[TableId],
 ) -> EgtbResult<Vec<TableStats>> {
+    let names = pair_ids(pair)
+        .map(TableId::name)
+        .collect::<Vec<_>>()
+        .join(", ");
     let dependency_start = Instant::now();
     let mut dependencies: Vec<_> = pair_ids(pair).flat_map(|id| id.dependencies()).collect();
     dependencies.sort();
     dependencies.dedup();
     let reader = BatchReader::open(source, &dependencies)?;
     println!(
-        "{}: loaded {} bytes of dependencies.",
-        pair.table,
+        "{names}: loaded {} bytes of dependencies.",
         reader.resident_bytes(),
     );
     let dependency_time = dependency_start.elapsed();
@@ -167,10 +170,6 @@ fn generate_pair(
         .map(|id| TableState::new(TableIndexer::new(id)))
         .collect::<EgtbResult<Vec<_>>>()?;
     let setup_time = setup_start.elapsed();
-    let names = pair_ids(pair)
-        .map(TableId::name)
-        .collect::<Vec<_>>()
-        .join(", ");
     let timings = solve_pair(&mut tables, pair.reflected, &reader, &names)?;
     let init_time = setup_time + timings.init;
 
