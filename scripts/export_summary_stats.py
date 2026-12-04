@@ -13,16 +13,13 @@ from stats_csv import (
     validate_root, write_csv,
 )
 
-# Reference values from scaling.md: measured up to REFERENCE_PIECES, assumed above.
-REFERENCE_PIECES = 5
-# Allocated core time per index position, as reported by generation.
-CORE_US_PER_INDEX = 1.67
-CORE_US_PER_INDEX_6 = 1.70
+# Cloud generation rates from scaling.md. Use the five-piece rate for smaller sets.
+CORE_US_PER_INDEX = {5: 1.69, 6: 1.60}
+PROJECTED_CORE_US_PER_INDEX = 1.70
 
-# Unlike the actual table CSV compression, these rates use INDEX positions.
-COMPRESSION_BITS_PER_INDEX = 0.78
-COMPRESSION_BITS_PER_INDEX_6 = 0.90
-COMPRESSION_GROWTH_PER_PIECE = 0.10
+# Unlike the actual table CSV compression, these rates use index positions.
+COMPRESSION_BITS_PER_INDEX = {3: 0.74, 4: 0.63, 5: 0.75, 6: 0.76}
+PROJECTED_COMPRESSION_BITS_PER_INDEX = 0.80
 
 # Approximate peak memory as twice the largest pair: two arrays at 2 bytes/index
 # each, plus as much again for dependencies (scaling.md, section 2). Self-twins
@@ -80,10 +77,8 @@ def leaf_row(root, leaf):
         row["size_gib"] = decimal(totals["bytes"] / 2**30)
     else:
         pieces = int(path.split("/")[0])
-        measured = pieces <= REFERENCE_PIECES
-        bits_per_index = (COMPRESSION_BITS_PER_INDEX if measured else
-                          COMPRESSION_BITS_PER_INDEX_6 + COMPRESSION_GROWTH_PER_PIECE * (pieces - 6))
-        core_us = CORE_US_PER_INDEX if measured else CORE_US_PER_INDEX_6
+        bits_per_index = COMPRESSION_BITS_PER_INDEX.get(pieces, PROJECTED_COMPRESSION_BITS_PER_INDEX)
+        core_us = CORE_US_PER_INDEX.get(max(pieces, 5), PROJECTED_CORE_US_PER_INDEX)
         known_bytes = sum(record["bytes"] for record in complete)
         missing_indexes = sum(record["index_range"] for record in records if record["bytes"] is None)
 
