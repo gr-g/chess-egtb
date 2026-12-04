@@ -8,6 +8,8 @@ use crate::outcome::PackedOutcome;
 use crate::position::InvalidCounts;
 use crate::stats::{LongestDtcPosition, TableStats, Totals};
 
+const LONGEST_DTC_LIMIT: usize = 1024;
+
 /// Statistics for a contiguous batch; candidate indices are local to its table.
 #[derive(Default)]
 pub(super) struct StatsAccumulator {
@@ -66,7 +68,7 @@ impl StatsAccumulator {
         };
         let ply = outcome.plies();
         *histogram.entry(ply).or_default() += 1;
-        if max == Some(ply) {
+        if max == Some(ply) && candidates.len() < LONGEST_DTC_LIMIT {
             candidates.push(local_idx);
         }
     }
@@ -76,8 +78,12 @@ impl StatsAccumulator {
     pub(super) fn merge(&mut self, parts: impl IntoIterator<Item = StatsAccumulator>) {
         for part in parts {
             self.totals.add(&part.totals);
-            self.candidates.win.extend(part.candidates.win);
-            self.candidates.loss.extend(part.candidates.loss);
+            for (dest, src) in [
+                (&mut self.candidates.win, part.candidates.win),
+                (&mut self.candidates.loss, part.candidates.loss),
+            ] {
+                dest.extend(src.into_iter().take(LONGEST_DTC_LIMIT - dest.len()));
+            }
         }
     }
 
