@@ -10,10 +10,10 @@ positions with up to eight pieces.
 An experimental API server is running at [chess-egtb-production.up.railway.app](https://chess-egtb-production.up.railway.app/query?fen=r5k1/8/4P3/4K3/5R2/8/8/8_w_-_-).
 
 For the endgames that have been generated, the compute and storage requirements
-are the following (see also [`scaling.md`](scaling.md)). Here `Compressed size`
+are in the table below (see also [`scaling.md`](scaling.md)). Here `Compressed size`
 refers to the full set of tables, with outcomes for both sides. The common
 optimization of storing only the outcomes for one side (reconstructing the
-outcomes at probe time) is not applied.
+other outcomes at probe time) is not applied.
 
 | Pieces | Index positions | Time to generate (on 32 threads) | Compressed size |
 |---|---:|---:|---:|
@@ -22,12 +22,11 @@ outcomes at probe time) is not applied.
 | 5 | 35,268,305,340 | 0 h 31 m | 3.08 GiB |
 | 6 | 5,606,162,736,600 | 77 h 40 m | 494.03 GiB |
 
-Scaling to 7-piece endgames is mostly a matter of resources and cost - on the
-order of $10k for compute and $1k/month for storage for the full set.
-
-This goes beyond the scope of a simple hobby project. That said, if you happen
-to have a powerful server lying around, or some unused storage space that could
-be dedicated to this tablebase, feel free to get in touch :)
+Scaling to 7-piece endgames is mostly a matter of resources and cost — on the
+order of $10k for compute and $1k/month for storage for the full set. This goes
+beyond the scope of a simple hobby project. That said, if you happen to have a
+powerful server lying around, or some unused storage space that could be
+dedicated to this tablebase, feel free to get in touch :)
 
 ## Goals
 - Provide a tablebase with depth-to-conversion (DTC) outcomes including the
@@ -35,8 +34,8 @@ be dedicated to this tablebase, feel free to get in touch :)
   useful for studying endgame theory or practicing endgames against the
   computer.
 - Provide readable Rust code that others can understand, modify, and reuse,
-  while keeping performance close to that of more heavily optimized (but
-  somewhat impenetrable) codebases.
+  while keeping performance close to that of other more heavily optimized
+  (but somewhat impenetrable) codebases.
 - Use a modern approach for the generation and storage of endgame tables,
   producing separate tables for independent pawn configurations (generalizing
   the approach of the [op1](https://lichess.org/@/lichess/blog/op1-partial-8-piece-tablebase-available/1ptPBDpC)
@@ -208,9 +207,9 @@ let position: Chess = "8/8/8/8/8/8/P7/K6k w - -"
     .unwrap();
 ```
 
-Positions with en passant rights use dedicated indices, distinct from those
-for the same positions without en passant rights. These rights affect the
-index only when at least one en passant capture is legal; otherwise, probing
+Positions with _en passant_ rights use dedicated indices, distinct from those
+for the same positions without _en passant_ rights. These rights affect the
+index only when at least one _en passant_ capture is legal; otherwise, probing
 ignores them.
 
 ### High-level overview
@@ -262,12 +261,12 @@ entries. It is structured as follows:
 - **Bits 0-2 (WDL and Conversion Type)**:
   - `0b000`: Invalid / Unknown (used for invalid/uncalculated positions)
   - `0b001`: Draw
-  - `0b010`: Win - Checkmate can be forced in n plies
-  - `0b100`: Win - A capture can be forced in n plies converting to a winning position
-  - `0b110`: Win - A promotion can be forced in n plies converting to a winning position
-  - `0b011`: Loss - Opponent can force checkmate in n plies (n = 0 for checkmated positions)
-  - `0b101`: Loss - Opponent can force a capture in n plies converting to a losing position
-  - `0b111`: Loss - Opponent can force a promotion in n plies converting to a losing position
+  - `0b010`: Win - Checkmate can be forced in _n_ plies
+  - `0b100`: Win - A capture can be forced in _n_ plies converting to a winning position
+  - `0b110`: Win - A promotion can be forced in _n_ plies converting to a winning position
+  - `0b011`: Loss - Opponent can force checkmate in _n_ plies (_n_ = 0 for checkmated positions)
+  - `0b101`: Loss - Opponent can force a capture in _n_ plies converting to a losing position
+  - `0b111`: Loss - Opponent can force a promotion in _n_ plies converting to a losing position
 - **Bits 3-15 (Depth to Conversion)**:
   - A 13-bit unsigned integer representing the number of plies to conversion.
     This allows encoding distances up to $2^{13} - 1 = 8191$ plies.
@@ -398,12 +397,12 @@ redundant representations and three categories of invalid positions:
   or invalid.
 - `invalid_opposite_check`: the index represents a position where the side to
   move attacks the opposite king (including the case of adjacent kings).
-- `invalid_ep_squares_occupied`: the index represents a position with en passant
-  rights and a geometrical capturer, but the target square or the double-push
-  origin square is occupied.
-- `invalid_illegal_ep_capture`: the index represents a position with en passant
+- `invalid_ep_squares_occupied`: the index represents a position with _en passant_
+  rights and a pawn ready to capture _en passant_, but the target square or the
+  double-push origin square is occupied.
+- `invalid_illegal_ep_capture`: the index represents a position with _en passant_
   rights where at least one pawn geometrically attacks the target square, but
-  no en passant capture is legal.
+  no _en passant_ capture is legal.
 
 These categories are exclusive: redundancy takes precedence over opposite
 check, followed by occupied EP squares and illegality of all EP captures.
@@ -480,9 +479,9 @@ representations through careful index partitioning, as in the [syzygy](https://g
 or [op1](https://github.com/lichess-org/op1/blob/main/mbeval-sys/mbeval/src/mbeval.c)
 tablebases, are more efficient, but also more cumbersome.
 
-The positions of the pawns on the ranks and the en passant rights are encoded
+The positions of the pawns on the ranks and the _en passant_ rights are encoded
 together into a combined pawn index. A precomputed array maps a base-six
-encoding of the pawn ranks and an en passant selector to this index.
+encoding of the pawn ranks and an _en passant_ selector to this index.
 For each combined pawn index, the positions of the other pieces are
 combinatorially encoded without overlaps into a fixed-size range. The
 `TableIndexer::index_range()` covers one contiguous range for the entire table,
@@ -501,7 +500,7 @@ on both tables simultaneously. Both tables are initialized and propagated
 together.
 
 Dependencies are queried during the initialization phase: when positions have
-available captures (including en passant) or promotions converting to a
+available captures (including _en passant_) or promotions converting to a
 simpler endgame, the corresponding dependencies are probed to determine the
 outcome after conversion.
 
