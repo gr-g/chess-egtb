@@ -4,10 +4,30 @@ gg-EGTB is an experimental [chess endgame tablebase](https://en.wikipedia.org/wi
 
 ## Current status
 
-All tables with up to five pieces have been generated and verified. The design
-supports positions with up to eight pieces.
+All tables with up to six pieces have been generated. The design supports
+positions with up to eight pieces.
 
 An experimental API server is running at [chess-egtb-production.up.railway.app](https://chess-egtb-production.up.railway.app/query?fen=r5k1/8/4P3/4K3/5R2/8/8/8_w_-_-).
+
+For the endgames that have been generated, the compute and storage requirements
+are the following (see also [`scaling.md`](scaling.md)). Here `Compressed size`
+refers to the full set of tables, with outcomes for both sides. The common
+optimization of storing only the outcomes for one side (reconstructing the
+outcomes at probe time) is not applied.
+
+| Pieces | Index positions | Time to generate (on 32 threads) | Compressed size |
+|---|---:|---:|---:|
+| 3 | 416,640 | < 1 s | 0.04 MiB |
+| 4 | 155,965,898 | < 1 m | 11.63 MiB |
+| 5 | 35,268,305,340 | 0 h 31 m | 3.08 GiB |
+| 6 | 5,606,162,736,600 | 77 h 40 m | 494.03 GiB |
+
+Scaling to 7-piece endgames is mostly a matter of resources and cost - on the
+order of $10k for compute and $1k/month for storage for the full set.
+
+This goes beyond the scope of a simple hobby project. That said, if you happen
+to have a powerful server lying around, or some unused storage space that could
+be dedicated to this tablebase, feel free to get in touch :)
 
 ## Goals
 - Provide a tablebase with depth-to-conversion (DTC) outcomes including the
@@ -29,7 +49,7 @@ for use in chess engines, where the DTZ metric is most suitable and where
 compact win/draw/loss representations are needed.
 
 If you are looking for the most complete and optimized chess tablebase,
-including multiple metrics and perfect accounting of the 50-move rule, see
+including multiple metrics and perfect accounting of the fifty-move rule, see
 [ChessTB](https://huggingface.co/chesstb) by Bojun Guo (aka noobpwnftw).
 
 ## Usage
@@ -163,7 +183,7 @@ The JSON response to a position query is similar to the
 ### Scope
 The tablebase supports valid positions with at most eight pieces and no
 castling rights. The depth-to-conversion (DTC) metric is computed without
-taking into account the 50-move rule.
+taking into account the fifty-move rule.
 
 (According to traditional terminology, we should say _8 [men](https://en.wikipedia.org/wiki/Chess_piece#Definitions)_
 instead of _8 pieces_ to make it clear that pawns are counted among the 8

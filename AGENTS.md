@@ -1,9 +1,8 @@
 # AGENTS.md
 
 - The goal of the project is to produce a chess endgame tablebase (EGTB).
-- The project is fully functional. Tables for all 3-piece, 4-piece and 5-piece
-  endgames were generated and verified successfully, they are available in
-  `~/ggegtb/`.
+- The project is fully functional. Tables for all endgames up to 6 pieces were
+  generated successfully.
 - An API server is available (`bin/server.rs`) providing stats and position
   outcomes via HTTP, similarly to the Lichess tablebase API.
 - The exact library interface to expose is still to be finalized.
@@ -13,23 +12,6 @@
 - Always leave AGENTS.md untouched.
 
 See the design specifications in `README.md` for more information.
-
-Current tablebase generation results:
-```
-== All 3 pieces, 2 threads ==
-Generated 16 tables: 367868 unique positions in 00h:00m:00s (4.59 μs/index on 2 threads).
-Compressed size: 0.04 MiB (0.84 bits/pos). Lowest compression: KQ_K (2.05 bits/pos).
-```
-```
-== All 4 pieces, 2 threads ==
-Generated 176 tables: 125132316 unique positions in 00h:01m:30s (1.16 μs/index on 2 threads).
-Compressed size: 11.63 MiB (0.78 bits/pos). Lowest compression: KB_KQ (3.34 bits/pos).
-```
-```
-== All 5 pieces, 2 threads ==
-Generated 1496 tables: 25880730473 unique positions in 05h:44m:17s (1.17 μs/index on 2 threads).
-Compressed size: 3152.09 MiB (1.02 bits/pos). Lowest compression: KBB_KQ (3.78 bits/pos).
-```
 
 ## TODO
 - Visibility and public interface.

@@ -93,12 +93,15 @@ with 2 threads and without verification.
 From four to five pieces, index positions grow 226× and generation time grows
 by a very similar amount.
 
-Measurements were also taken on a cloud server with 32 vCPUs (AMD EPYC Milan,
-3.2 GHZ).
+Measurements were also taken on a cloud server with 32 vCPUs (AMD EPYC Genoa,
+2.9 GHz), where generation of the full set of 6-piece endgames took around 3
+days and 6 hours.
 
 | Pieces | Index positions | Elapsed time (on 32 threads) | Allocated core-hours | μs per index position |
 |---|---:|---:|---:|---:|
-| 5 | 35,268,305,340 | 30 m 45 s | 16.40 | 1.67 |
+| 4 | 155,965,898 | < 1 m | — | — |
+| 5 | 35,268,305,340 | 0 h 31 m | 16.57 | 1.69 |
+| 6 | 5,606,162,736,600 | 77 h 40 m | 2,485 | 1.60 |
 
 Assuming a value of `1.70` μs per index position for larger sets, and assuming a
 cost for cloud compute resources in the range $0.03-$0.05 per core-hour (as of
@@ -106,31 +109,31 @@ end-2026), we have the following estimates.
 
 | Pieces | μs per index position | Allocated core-hours | Cost |
 |---|---:|---:|---:|
-| 6 (estimated) | 1.70 | 2,647 | $80-$135 |
-| 7 (estimated) | 1.70 | 320,801 | $9,600-$16,000 |
+| 6 | 1.60 (measured) | 2,485 | $75-$125 |
+| 7 | 1.70 (estimated) | 320,801 | $9,600-$16,000 |
 
-In terms of **time**, these estimates imply generation of all 6-piece tables in
-approximately 3-4 days on a single server with 32 vCPUs, and generation of all
-7-piece tables in approximately 2-3 months on a single server with 192 vCPUs.
+In terms of **time**, these estimates imply generation of all 7-piece tables in
+approximately 2-3 months on a single server with 192 vCPUs.
 
 ## 4. Storage requirements
 
 We consider the requirements for storing the full set of tables in compressed
 format, including both sides of each table pair. We start from the measured
-compression for tables up to 5 pieces.
+compression for tables up to 6 pieces.
 
 | Pieces | Compressed size | Bits / index position | Bits / unique position |
 |---|---:|---:|--:|
 | 3 | 0.04 MiB | 0.74 | 0.84 |
 | 4 | 11.63 MiB | 0.63 | 0.78 |
-| 5 | 3.078 GiB | 0.75 | 1.02 |
+| 5 | 3.08 GiB | 0.75 | 1.02 |
+| 6 | 494.03 GiB | 0.76 | 1.12 |
 
-Let's assume `0.90` bits per index position at 6 pieces and `1.00` bits per
-index position at 7 pieces. Let's also assume a cost for cloud storage in the
-range $0.01–$0.02 per GiB-month (as of end-2026). We have these estimates.
+Let's assume `0.80` bits per index position at 7 pieces. Let's also assume a
+cost for cloud storage in the range $0.01–$0.02 per GiB-month (as of end-2026).
+We have these estimates.
 
 | Pieces | Bits / index position | Compressed size | Monthly storage cost |
 |---|---:|---:|---:|
-| 5 (measured) | 0.75 | 3.078 GiB | $0.03–$0.07 |
-| 6 (estimated) | 0.90 | 0.57 TiB | $5–$12 |
-| 7 (estimated) | 1.00 | 77 TiB | $790–$1,600 |
+| 5 | 0.75 (measured) | 3.08 GiB | $0.03–$0.07 |
+| 6 | 0.76 (measured) | 494.03 GiB | $5–$10 |
+| 7 | 0.80 (estimated) | 62 TiB | $630–$1,260 |
