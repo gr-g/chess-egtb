@@ -152,6 +152,7 @@ The JSON response to a position query is similar to the
   "dtc": 9,
   "dtc_type": "promotion",
   "category": "win",
+  "table": "KPb_K",
   "moves": [
     {
       "uci": "g2g4",
@@ -162,7 +163,8 @@ The JSON response to a position query is similar to the
       "insufficient_material": false,
       "dtc": -8,
       "dtc_type": "promotion",
-      "category": "loss"
+      "category": "loss",
+      "table": "K_KPb"
     },
     ...
   ]

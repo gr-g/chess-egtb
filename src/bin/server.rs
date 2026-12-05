@@ -8,17 +8,20 @@
 //!
 //! `dtc` is signed in plies: positive for wins, negative for losses, zero for an
 //! already checkmated position. Draws have null `dtc` and `dtc_type`.
+//!
+//! Each outcome names the canonical table of the position it describes. Every
+//! response allows any origin, so browser frontends can call the API directly.
 
 use axum::{
     Json, Router,
     extract::{Query, Request, State, rejection::QueryRejection},
-    http::StatusCode,
+    http::{HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
 };
 use chess_egtb::{
-    AggregateStats, ConversionType, DtcOutcome, EgtbError, Tablebase, parse_position,
+    AggregateStats, ConversionType, DtcOutcome, EgtbError, TableId, Tablebase, parse_position,
 };
 use clap::Parser;
 use serde::{Deserialize, Serialize};
@@ -172,6 +175,7 @@ fn router(tablebase: Arc<Tablebase>) -> Router {
             )
         })
         .layer(middleware::from_fn(limit_uri_length))
+        .layer(middleware::from_fn(allow_any_origin))
         .layer(middleware::from_fn(log_request))
         .with_state(AppState {
             tablebase,
@@ -188,6 +192,16 @@ async fn log_request(request: Request, next: Next) -> Response {
         "{method} {path} {} {}ms",
         response.status(),
         start.elapsed().as_millis()
+    );
+    response
+}
+
+/// Requests are simple GETs, so no preflight handling is needed.
+async fn allow_any_origin(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response.headers_mut().insert(
+        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+        HeaderValue::from_static("*"),
     );
     response
 }
@@ -219,23 +233,25 @@ struct OutcomeResponse {
     dtc: Option<i32>,
     dtc_type: Option<&'static str>,
     category: &'static str,
+    table: String,
 }
 
 impl OutcomeResponse {
-    fn new(position: &Chess, outcome: DtcOutcome) -> Self {
+    fn new(position: &Chess, outcome: DtcOutcome) -> Result<Self, ApiError> {
         let (category, dtc, conversion) = match outcome {
             DtcOutcome::Win(conversion, ply) => ("win", Some(i32::from(ply)), Some(conversion)),
             DtcOutcome::Loss(conversion, ply) => ("loss", Some(-i32::from(ply)), Some(conversion)),
             DtcOutcome::Draw => ("draw", None, None),
         };
-        Self {
+        Ok(Self {
             checkmate: position.is_checkmate(),
             stalemate: position.is_stalemate(),
             insufficient_material: position.is_insufficient_material(),
             dtc,
             dtc_type: conversion.map(ConversionType::as_str),
             category,
-        }
+            table: TableId::from_position(position)?.0.to_string(),
+        })
     }
 }
 
@@ -248,7 +264,7 @@ async fn outcome(
         .run(move |state| {
             let position = parse_position(&params.fen)?;
             let outcome = state.tablebase.probe(&position)?;
-            Ok(Json(OutcomeResponse::new(&position, outcome)))
+            Ok(Json(OutcomeResponse::new(&position, outcome)?))
         })
         .await
 }
@@ -288,16 +304,16 @@ async fn query(
                 .map(|(m, outcome)| {
                     let mut successor = position.clone();
                     let san = SanPlus::from_move_and_play_unchecked(&mut successor, m).to_string();
-                    MoveResponse {
+                    Ok(MoveResponse {
                         uci: m.to_uci(CastlingMode::Standard).to_string(),
                         san,
                         conversion: m.is_capture() || m.is_promotion(),
-                        outcome: OutcomeResponse::new(&successor, outcome),
-                    }
+                        outcome: OutcomeResponse::new(&successor, outcome)?,
+                    })
                 })
-                .collect();
+                .collect::<Result<_, ApiError>>()?;
             Ok(Json(QueryResponse {
-                outcome: OutcomeResponse::new(&position, result.outcome),
+                outcome: OutcomeResponse::new(&position, result.outcome)?,
                 moves,
             }))
         })
@@ -421,6 +437,7 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), status, "{uri}");
         assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(response.headers()["access-control-allow-origin"], "*");
         String::from_utf8(
             to_bytes(response.into_body(), 1024 * 1024)
                 .await
@@ -441,7 +458,7 @@ mod tests {
 
     #[test]
     fn response_distances_conversions_and_field_order() {
-        let position = Chess::default();
+        let position = parse_position("8/8/8/8/8/2K5/6P1/7k w - - 0 1").unwrap();
         for (conversion, name) in [
             (ConversionType::Capture, "capture"),
             (ConversionType::Promotion, "promotion"),
@@ -452,9 +469,10 @@ mod tests {
                 (DtcOutcome::Loss(conversion, 8), "-8", "loss"),
             ] {
                 assert_eq!(
-                    serde_json::to_string(&OutcomeResponse::new(&position, outcome)).unwrap(),
+                    serde_json::to_string(&OutcomeResponse::new(&position, outcome).unwrap())
+                        .unwrap(),
                     format!(
-                        r#"{{"checkmate":false,"stalemate":false,"insufficient_material":false,"dtc":{dtc},"dtc_type":"{name}","category":"{category}"}}"#
+                        r#"{{"checkmate":false,"stalemate":false,"insufficient_material":false,"dtc":{dtc},"dtc_type":"{name}","category":"{category}","table":"KPb_K"}}"#
                     )
                 );
             }
@@ -491,15 +509,15 @@ mod tests {
         for (fen, expected) in [
             (
                 "8/8/8/8/8/8/3K4/k7 w - - 0 1",
-                json!({"checkmate":false,"stalemate":false,"insufficient_material":true,"dtc":null,"dtc_type":null,"category":"draw"}),
+                json!({"checkmate":false,"stalemate":false,"insufficient_material":true,"dtc":null,"dtc_type":null,"category":"draw","table":"K_K"}),
             ),
             (
                 "7k/6Q1/5K2/8/8/8/8/8 b - - 100 1",
-                json!({"checkmate":true,"stalemate":false,"insufficient_material":false,"dtc":0,"dtc_type":"checkmate","category":"loss"}),
+                json!({"checkmate":true,"stalemate":false,"insufficient_material":false,"dtc":0,"dtc_type":"checkmate","category":"loss","table":"K_KQ"}),
             ),
             (
                 "7k/5K2/6Q1/8/8/8/8/8 b - - 0 1",
-                json!({"checkmate":false,"stalemate":true,"insufficient_material":false,"dtc":null,"dtc_type":null,"category":"draw"}),
+                json!({"checkmate":false,"stalemate":true,"insufficient_material":false,"dtc":null,"dtc_type":null,"category":"draw","table":"K_KQ"}),
             ),
         ] {
             let uri = query_uri(fen);
