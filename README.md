@@ -1,17 +1,18 @@
 # gg-EGTB: A Chess Endgame Tablebase
-gg-EGTB is an experimental [chess endgame tablebase](https://en.wikipedia.org/wiki/Endgame_tablebase)
+gg-EGTB is a [chess endgame tablebase](https://en.wikipedia.org/wiki/Endgame_tablebase)
 (EGTB) written in Rust.
 
 ## Current status
 
-All tables with up to six pieces have been generated. The design supports
-positions with up to eight pieces.
+All tables for endgames with up to six pieces have been generated and can be
+explored at [gr-g.github.io/chess-egtb-explorer](https://gr-g.github.io/chess-egtb-explorer/).
+The design supports positions with up to eight pieces.
 
-An experimental API server is running at [chess-egtb-production.up.railway.app](https://chess-egtb-production.up.railway.app/query?fen=r5k1/8/4P3/4K3/5R2/8/8/8_w_-_-).
+An API server is running at [chess-egtb-production.up.railway.app](https://chess-egtb-production.up.railway.app/query?fen=r5k1/8/4P3/4K3/5R2/8/8/8_w_-_-).
 
-For the endgames that have been generated, the compute and storage requirements
-are in the table below (see also [`scaling.md`](scaling.md)). Here `Compressed size`
-refers to the full set of tables, with outcomes for both sides. The common
+For the tables that have been generated, the compute and storage requirements
+are in the table below (see also [`scaling.md`](scaling.md)). Here `Compressed
+size` refers to the full set of tables, with outcomes for both sides. The common
 optimization of storing only the outcomes for one side (reconstructing the
 other outcomes at probe time) is not applied.
 
@@ -29,13 +30,11 @@ powerful server lying around, or some unused storage space that could be
 dedicated to this tablebase, feel free to get in touch :)
 
 ## Goals
-- Provide a tablebase with depth-to-conversion (DTC) outcomes including the
-  conversion type (checkmate, capture or promotion), which can be especially
-  useful for studying endgame theory or practicing endgames against the
-  computer.
-- Provide readable Rust code that others can understand, modify, and reuse,
-  while keeping performance close to that of other more heavily optimized
-  (but somewhat impenetrable) codebases.
+- Provide a tablebase with depth-to-conversion (DTC) outcomes, including the
+  conversion type (checkmate, capture or promotion).
+- Provide readable Rust code that can be easily understood, modified, and
+  reused, while keeping performance close to that of other more heavily
+  optimized (but somewhat impenetrable) codebases.
 - Use a modern approach for the generation and storage of endgame tables,
   producing separate tables for independent pawn configurations (generalizing
   the approach of the [op1](https://lichess.org/@/lichess/blog/op1-partial-8-piece-tablebase-available/1ptPBDpC)
@@ -43,12 +42,12 @@ dedicated to this tablebase, feel free to get in touch :)
 - Support scaling on cloud resources (compute-optimized instances and cloud
   object storage) to potentially reach 7-piece completeness and beyond.
 
-This tablebase is intended as a resource for online lookup. It is not intended
-for use in chess engines, where the DTZ metric is most suitable and where
-compact win/draw/loss representations are needed.
+This tablebase is intended as a resource for online lookup; it is not intended
+for use in chess engines. The DTC metric is especially useful for studying
+endgame theory or [practicing endgames against the computer](https://gr-g.github.io/maia-local/endgame_training.html).
 
 If you are looking for the most complete and optimized chess tablebase,
-including multiple metrics and perfect accounting of the fifty-move rule, see
+including multiple metrics and accounting for the fifty-move rule, see
 [ChessTB](https://huggingface.co/chesstb) by Bojun Guo (aka noobpwnftw).
 
 ## Usage

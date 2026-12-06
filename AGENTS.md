@@ -15,7 +15,6 @@ See the design specifications in `README.md` for more information.
 
 ## TODO
 - Visibility and public interface.
-- Frontend, cloning https://syzygy-tables.info/
 - Explore possibility of generating tables that store together DTC and DTM for
   the same index, not only DTC.
 - General cleanup.
