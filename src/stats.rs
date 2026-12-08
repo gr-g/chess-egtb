@@ -13,15 +13,23 @@ use crate::storage::{Location, block_on};
 use crate::table_id::TableId;
 use crate::{EgtbError, EgtbResult, TableIndexer};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct LongestDtcPosition {
     pub epd: String,
     pub ply: u16,
 }
 
+#[derive(Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct AggregateDtcPosition {
+    #[serde(flatten)]
+    pub position: LongestDtcPosition,
+    /// Canonical name of the table that supplied this example.
+    pub table: String,
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Totals {
+pub struct Totals<P = LongestDtcPosition> {
     pub bytes: u64,
     pub num_frames: usize,
     /// Frame counts by inclusive palette-size bound: 1, 256, 512, ..., 65536.
@@ -40,8 +48,8 @@ pub struct Totals {
     pub redundant: usize,
     pub histogram_win: BTreeMap<u16, usize>,
     pub histogram_loss: BTreeMap<u16, usize>,
-    pub longest_dtc_win: Vec<LongestDtcPosition>,
-    pub longest_dtc_loss: Vec<LongestDtcPosition>,
+    pub longest_dtc_win: Vec<P>,
+    pub longest_dtc_loss: Vec<P>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -191,7 +199,7 @@ pub struct AggregateStats {
     pub available_tables: usize,
     pub index_range: usize,
     #[serde(deserialize_with = "required_nullable")]
-    pub totals: Option<Totals>,
+    pub totals: Option<Totals<AggregateDtcPosition>>,
 }
 
 impl Default for AggregateStats {
@@ -212,7 +220,14 @@ impl AggregateStats {
         self.available_tables += 1;
         self.index_range += stats.index_range;
         if let Some(totals) = &mut self.totals {
-            totals.add(&stats.totals);
+            totals.add_from(
+                &stats.totals,
+                |position| AggregateDtcPosition {
+                    position: position.clone(),
+                    table: stats.tablename.clone(),
+                },
+                |example| example.position.ply,
+            );
         }
     }
 
@@ -233,7 +248,9 @@ impl AggregateStats {
         self.available_tables += other.available_tables;
         self.index_range += other.index_range;
         match (&mut self.totals, &other.totals) {
-            (Some(totals), Some(other)) => totals.add(other),
+            (Some(totals), Some(other)) => {
+                totals.add_from(other, Clone::clone, |example| example.position.ply);
+            }
             _ => self.totals = None,
         }
     }
@@ -259,12 +276,23 @@ impl AggregateStats {
         {
             return Err(invalid_data("inconsistent aggregate file totals"));
         }
-        totals.validate(self.index_range)
+        totals.validate(self.index_range, |example| &example.position)
     }
 }
 
 impl Totals {
     pub(crate) fn add(&mut self, other: &Self) {
+        self.add_from(other, Clone::clone, |position| position.ply);
+    }
+}
+
+impl<P: Ord> Totals<P> {
+    fn add_from<Q>(
+        &mut self,
+        other: &Totals<Q>,
+        convert: impl Fn(&Q) -> P,
+        ply: impl Fn(&P) -> u16,
+    ) {
         self.bytes += other.bytes;
         self.num_frames += other.num_frames;
         for (&upper, &count) in &other.num_frames_by_distinct_outcomes {
@@ -285,17 +313,23 @@ impl Totals {
             &mut self.histogram_win,
             &other.histogram_win,
             &mut self.longest_dtc_win,
-            &other.longest_dtc_win,
+            other.longest_dtc_win.iter().map(&convert),
+            &ply,
         );
         merge_distribution(
             &mut self.histogram_loss,
             &other.histogram_loss,
             &mut self.longest_dtc_loss,
-            &other.longest_dtc_loss,
+            other.longest_dtc_loss.iter().map(convert),
+            ply,
         );
     }
 
-    fn validate(&self, index_range: usize) -> EgtbResult<()> {
+    fn validate(
+        &self,
+        index_range: usize,
+        position: impl Fn(&P) -> &LongestDtcPosition,
+    ) -> EgtbResult<()> {
         let frame_count = self.num_frames_by_distinct_outcomes.iter().try_fold(
             0usize,
             |sum, (&upper, &count)| {
@@ -323,24 +357,33 @@ impl Totals {
                 self.redundant,
             ],
         )?;
-        validate_distribution(&self.histogram_win, self.win, &self.longest_dtc_win)?;
-        validate_distribution(&self.histogram_loss, self.loss, &self.longest_dtc_loss)
+        validate_distribution(
+            &self.histogram_win,
+            self.win,
+            self.longest_dtc_win.iter().map(&position),
+        )?;
+        validate_distribution(
+            &self.histogram_loss,
+            self.loss,
+            self.longest_dtc_loss.iter().map(position),
+        )
     }
 }
 
-fn merge_distribution(
+fn merge_distribution<P: Ord>(
     histogram: &mut BTreeMap<u16, usize>,
     source: &BTreeMap<u16, usize>,
-    examples: &mut Vec<LongestDtcPosition>,
-    source_examples: &[LongestDtcPosition],
+    examples: &mut Vec<P>,
+    source_examples: impl IntoIterator<Item = P>,
+    ply: impl Fn(&P) -> u16,
 ) {
     for (&ply, &count) in source {
         *histogram.entry(ply).or_default() += count;
     }
     let maximum = histogram.last_key_value().map(|(&ply, _)| ply);
-    examples.extend(source_examples.iter().cloned());
-    examples.retain(|position| Some(position.ply) == maximum);
-    examples.sort_unstable_by(|a, b| a.epd.cmp(&b.epd).then(a.ply.cmp(&b.ply)));
+    examples.extend(source_examples);
+    examples.retain(|example| Some(ply(example)) == maximum);
+    examples.sort_unstable();
     examples.dedup();
 }
 
@@ -399,7 +442,7 @@ impl TableStats {
                 "invalid table identity, SHA-256, or frame geometry",
             ));
         }
-        self.totals.validate(self.index_range)
+        self.totals.validate(self.index_range, |position| position)
     }
 }
 
@@ -428,10 +471,10 @@ fn validate_outcomes(
     Ok(())
 }
 
-fn validate_distribution(
+fn validate_distribution<'a>(
     histogram: &BTreeMap<u16, usize>,
     count: usize,
-    examples: &[LongestDtcPosition],
+    mut examples: impl Iterator<Item = &'a LongestDtcPosition>,
 ) -> EgtbResult<()> {
     let maximum = histogram.last_key_value().map(|(&ply, _)| ply);
     if histogram.values().any(|&count| count == 0)
@@ -439,9 +482,7 @@ fn validate_distribution(
             .values()
             .try_fold(0usize, |sum, &n| sum.checked_add(n))
             != Some(count)
-        || examples
-            .iter()
-            .any(|position| position.epd.trim().is_empty() || Some(position.ply) != maximum)
+        || examples.any(|position| position.epd.trim().is_empty() || Some(position.ply) != maximum)
     {
         return Err(invalid_data(
             "histogram or longest-DTC examples do not match outcomes",
@@ -557,6 +598,15 @@ mod tests {
             assert!(serde_json::from_value::<StatsRecord>(old).is_err());
         }
         let mut partial = serde_json::to_value(stats()).unwrap();
+        for (field, epd, ply) in [
+            ("longest_dtc_win", "win", 3),
+            ("longest_dtc_loss", "loss", 2),
+        ] {
+            assert_eq!(
+                partial[field],
+                serde_json::json!([{ "epd": epd, "ply": ply }])
+            );
+        }
         partial["bytes"] = serde_json::Value::Null;
         assert!(serde_json::from_value::<StatsRecord>(partial).is_err());
     }
@@ -573,6 +623,7 @@ mod tests {
         );
         let low = StatsRecord::Complete(Box::new(stats()));
         let mut high = stats();
+        high.tablename = "KR_K".into();
         high.totals.histogram_win = BTreeMap::from([(5, 3)]);
         high.totals.longest_dtc_win = vec![example("b", 5), example("a", 5), example("a", 5)];
         let high = StatsRecord::Complete(Box::new(high));
@@ -600,9 +651,17 @@ mod tests {
             totals.histogram_win,
             BTreeMap::from([(1, 1), (3, 2), (5, 3)])
         );
+        let tagged = |epd, ply, table: &str| AggregateDtcPosition {
+            position: example(epd, ply),
+            table: table.into(),
+        };
         assert_eq!(
             totals.longest_dtc_win,
-            vec![example("a", 5), example("b", 5)]
+            [tagged("a", 5, "KR_K"), tagged("b", 5, "KR_K")]
+        );
+        assert_eq!(
+            totals.longest_dtc_loss,
+            [tagged("loss", 2, "KQ_K"), tagged("loss", 2, "KR_K")]
         );
         let mut merged = aggregate(&[low]);
         merged.merge(&aggregate(&[high]));
@@ -624,6 +683,7 @@ mod tests {
             );
         }
     }
+
 
     #[test]
     fn validates_file_metadata_and_cached_totals() {
@@ -697,7 +757,7 @@ mod tests {
             inconsistent["totals"] = if total.totals.is_some() {
                 serde_json::Value::Null
             } else {
-                serde_json::to_value(Totals::default()).unwrap()
+                serde_json::to_value(Totals::<AggregateDtcPosition>::default()).unwrap()
             };
             assert!(
                 serde_json::from_value::<AggregateStats>(inconsistent)

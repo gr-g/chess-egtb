@@ -56,7 +56,7 @@ mod verification;
 pub use error::{EgtbError, EgtbResult};
 pub use outcome::{ConversionType, DtcOutcome};
 pub use selection::resolve_selectors;
-pub use stats::{AggregateStats, LongestDtcPosition, TableStats, Totals};
+pub use stats::{AggregateDtcPosition, AggregateStats, LongestDtcPosition, TableStats, Totals};
 #[cfg(test)]
 use std::path::PathBuf;
 pub use table_id::TableId;

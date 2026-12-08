@@ -500,6 +500,7 @@ mod tests {
             tablebase
                 .generate(&["K_K", "KQ_K", "KR_K", "KB_K", "KN_K", "KP_K"])
                 .unwrap();
+            tablebase.cache_stats(&["3/2v1/op0/0pawns"]).unwrap();
             tablebase.set_cache_size(0);
             tablebase
         })
@@ -575,9 +576,30 @@ mod tests {
             }
             assert!(keys.windows(2).all(|pair| pair[0] <= pair[1]));
         }
-        let body = request(&app, "/stats?tables=KQ_K,KQ_K", StatusCode::OK).await;
-        let stats: AggregateStats = serde_json::from_str(&body).unwrap();
-        assert_eq!((stats.selected_tables, stats.available_tables), (1, 1));
+        for (table, field) in [("KQ_K", "longest_dtc_win"), ("K_KQ", "longest_dtc_loss")] {
+            let uri = format!("/stats?tables={table},{table}");
+            let body = request(&app, &uri, StatusCode::OK).await;
+            let stats: Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(stats["selected_tables"], 1);
+            assert_eq!(stats["available_tables"], 1);
+            let examples = stats["totals"][field].as_array().unwrap();
+            assert!(!examples.is_empty());
+            assert!(examples.iter().all(|example| example["table"] == table));
+        }
+        let body = request(&app, "/stats?tables=3/2v1/op0/0pawns", StatusCode::OK).await;
+        let stats: Value = serde_json::from_str(&body).unwrap();
+        let cached: Value = serde_json::from_slice(
+            &std::fs::read(dir.0.join("3/2v1/op0/0pawns/stats.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(stats, cached["stats"]);
+        for field in ["longest_dtc_win", "longest_dtc_loss"] {
+            let examples = stats["totals"][field].as_array().unwrap();
+            assert!(!examples.is_empty());
+            for example in examples {
+                assert!(TableId::parse(example["table"].as_str().unwrap()).is_ok());
+            }
+        }
         let body = request(&app, "/stats?tables=4/2v2", StatusCode::OK).await;
         let stats: AggregateStats = serde_json::from_str(&body).unwrap();
         assert!(stats.selected_tables > 0);
